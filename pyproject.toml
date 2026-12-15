@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "imedworld-training"
+version = "0.1.0"
+description = "Three-stage training code for iMedWorld"
+readme = "README.md"
+requires-python = ">=3.10"
+
+[project.optional-dependencies]
+sft = ["ms-swift[megatron]==4.4.1"]
+
+[project.scripts]
+imedworld-train = "imedworld.train:main"
+
+[tool.setuptools.packages.find]
+include = ["imedworld*"]
+namespaces = true
