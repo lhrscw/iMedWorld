@@ -19,7 +19,7 @@ def parser():
     stages = cli.add_subparsers(dest="stage", required=True)
     for name in ("mixed-sft", "multi-turn-rl", "rubric-rl"):
         stage = stages.add_parser(name)
-        stage.add_argument("--model-size", choices=("27b", "9b"), required=True)
+        stage.add_argument("--model-size", choices=("27b",), required=True)
         stage.add_argument("--data", type=path_arg, required=True)
         stage.add_argument("--init-checkpoint", type=path_arg, required=True)
         stage.add_argument("--output", type=path_arg, required=True)
@@ -28,14 +28,13 @@ def parser():
             stage.add_argument("--node-rank", type=int, default=0)
             stage.add_argument("--master-addr", default="127.0.0.1")
             stage.add_argument("--master-port", type=int, default=29516)
-            stage.add_argument("--continue-9b", action="store_true")
         else:
             stage.add_argument("--slime-root", type=path_arg, required=True)
             stage.add_argument("--reference-checkpoint", type=path_arg, required=True)
             stage.add_argument("--backend", required=True)
             stage.add_argument("--ray-address", default="auto")
     convert = stages.add_parser("convert-reference")
-    convert.add_argument("--model-size", choices=("27b", "9b"), required=True)
+    convert.add_argument("--model-size", choices=("27b",), required=True)
     convert.add_argument("--slime-root", type=path_arg, required=True)
     convert.add_argument("--init-checkpoint", type=path_arg, required=True)
     convert.add_argument("--output", type=path_arg, required=True)
@@ -95,14 +94,16 @@ def main(argv=None):
     except (ValueError, TypeError, ImportError, AttributeError, OSError, subprocess.CalledProcessError) as exc:
         cli.error(str(exc))
     if args.dry_run:
-        prefix = [f"{key}={value}" for key, value in sft_launch.distributed_env(args).items()] if args.stage == "mixed-sft" else []
-        print(shlex.join([*prefix, *command]))
+        print(shlex.join(command))
     elif args.stage in ("multi-turn-rl", "rubric-rl"):
         rl_launch.run(args, command)
     elif args.stage == "convert-reference":
         subprocess.run(command, cwd=args.slime_root, env=rl_launch.upstream_env(args), check=True)
     else:
-        env = {**os.environ, "CUDA_DEVICE_MAX_CONNECTIONS": "1", **sft_launch.distributed_env(args)}
+        env = {
+            **os.environ,
+            "CUDA_DEVICE_MAX_CONNECTIONS": "1",
+        }
         subprocess.run(command, env=env, check=True)
 
 

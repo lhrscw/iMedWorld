@@ -5,7 +5,7 @@ from copy import deepcopy
 from functools import cache
 
 from imedworld.backends import invoke, load_backend
-from imedworld.multi_turn_rl.reward import trajectory_reward
+from imedworld.multi_turn_rl.reward import DEGENERATE_REWARD, trajectory_reward
 
 
 MAX_ACTIONS = 30
@@ -134,6 +134,10 @@ async def generate(args, sample, sampling_params, evaluation=False):
         action = action_from_output(output)
         if not action:
             terminal = "policy_degenerate"
+            entries = (output.get("meta_info") or {}).get("output_token_logprobs") or []
+            if entries and len(context) + len(entries) <= args.rollout_max_context_len:
+                tokens = context + [entry[1] for entry in entries]
+                loss_mask.extend([0] * len(prefix) + [1] * len(entries))
             break
         action_ids = generated_tokens(output)
         result = await invoke(env.step, action)
@@ -164,7 +168,7 @@ async def generate(args, sample, sampling_params, evaluation=False):
     sample.status = status
     sample.rollout_log_probs = None
     if terminal == "policy_degenerate":
-        sample.reward = -1.0
+        sample.reward = DEGENERATE_REWARD
     elif status != Sample.Status.ABORTED and any(sample.loss_mask):
         feedback = await invoke(env.feedback, terminal)
         sample.reward = trajectory_reward(feedback) if feedback is not None else None

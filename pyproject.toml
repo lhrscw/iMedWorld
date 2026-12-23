@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 
 [project.optional-dependencies]
-sft = ["ms-swift[megatron]==4.4.1"]
+sft = ["ms-swift[megatron]==4.4.1", "datasets>=4.0,<4.8.5"]
 
 [project.scripts]
 imedworld-train = "imedworld.train:main"

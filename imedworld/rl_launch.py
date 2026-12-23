@@ -5,10 +5,8 @@ import sys
 
 
 PROFILES = {
-    ("multi-turn-rl", "27b"): (2, 8, 2, 16, "1e-6", 40960, 32768, 8192, 10, 70),
-    ("multi-turn-rl", "9b"): (1, 4, 1, 16, "1e-6", 40960, 32768, 8192, 10, 50),
-    ("rubric-rl", "27b"): (2, 8, 2, 16, "1e-6", 24576, 4096, 16384, 10, 120),
-    ("rubric-rl", "9b"): (1, 4, 1, 32, "5e-7", 24576, 4096, 16384, 20, 80),
+    "multi-turn-rl": (2, 8, 2, 16, "1e-6", 40960, 32768, 8192, 10, 300),
+    "rubric-rl": (2, 8, 2, 16, "1e-6", 24576, 4096, 16384, 10, 300),
 }
 
 
@@ -37,8 +35,7 @@ def upstream_env(args):
 
 
 def default_model_args(args):
-    name = "qwen3.5-27B.sh" if args.model_size == "27b" else "qwen3.5-9B.sh"
-    return args.slime_root / "scripts" / "models" / name
+    return args.slime_root / "scripts" / "models" / "qwen3.5-27B.sh"
 
 
 def load_model_args(path):
@@ -56,9 +53,7 @@ def load_model_args(path):
 
 
 def command(args, model_args):
-    nodes, tp, rollout_tp, batch, lr, context, prompt, response, save, steps = PROFILES[
-        (args.stage, args.model_size)
-    ]
+    nodes, tp, rollout_tp, batch, lr, context, prompt, response, save, steps = PROFILES[args.stage]
     multi_turn = args.stage == "multi-turn-rl"
     options = {
         "actor-num-nodes": nodes,
@@ -66,6 +61,7 @@ def command(args, model_args):
         "hf-checkpoint": args.init_checkpoint,
         "ref-load": args.reference_checkpoint,
         "save": args.output,
+        "load": args.output,
         "save-interval": save,
         "save-hf": args.output / "hf_rollout_{rollout_id}",
         "prompt-data": args.data,
@@ -119,6 +115,8 @@ def command(args, model_args):
     }
     if multi_turn:
         options["custom-generate-function-path"] = "imedworld.multi_turn_rl.rollout.generate"
+        options["eval-max-response-len"] = 8192
+        options["eval-top-p"] = 1
     flags = [
         "--colocate", "--no-load-optim", "--no-load-rng", "--no-save-optim",
         "--apply-chat-template", "--rollout-shuffle", "--bf16", "--sequence-parallel",

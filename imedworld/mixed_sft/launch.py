@@ -26,11 +26,17 @@ def validate_dataset(path):
                     if message.get("content") is None:
                         raise ValueError("each message must have non-null content")
                     loss = message.get("loss")
-                    if loss is not None and (type(loss) not in (bool, int, float) or loss not in (0, 1)):
-                        raise ValueError("use loss_scale for fractional weights; loss is a Boolean mask")
+                    if loss is not None and (
+                        type(loss) not in (bool, int, float)
+                        or not math.isfinite(loss)
+                        or not 0.0 <= float(loss) <= 1.0
+                    ):
+                        raise ValueError("message loss must be absent, boolean, or a weight in [0, 1]")
                     scale = message.get("loss_scale")
                     if scale is not None and (
-                        type(scale) not in (int, float) or not math.isfinite(scale) or scale < 0
+                        type(scale) not in (int, float)
+                        or not math.isfinite(scale)
+                        or scale < 0
                     ):
                         raise ValueError("loss_scale must be a finite nonnegative number")
             except ValueError as error:
@@ -43,7 +49,7 @@ def validate_dataset(path):
 def distributed_env(args):
     return {
         "NPROC_PER_NODE": "8",
-        "NNODES": "2" if args.model_size == "27b" else "1",
+        "NNODES": "2",
         "NODE_RANK": str(args.node_rank),
         "MASTER_ADDR": args.master_addr,
         "MASTER_PORT": str(args.master_port),
@@ -51,26 +57,22 @@ def distributed_env(args):
 
 
 def command(args):
-    nodes = 2 if args.model_size == "27b" else 1
-    if not 0 <= args.node_rank < nodes:
-        raise ValueError(f"node rank must be in [0, {nodes})")
-    if nodes > 1 and args.master_addr in ("127.0.0.1", "localhost"):
-        raise ValueError("27B SFT requires a rendezvous address reachable from both nodes")
-    if args.continue_9b and args.model_size != "9b":
-        raise ValueError("--continue-9b is only valid for the 9B model")
+    if not 0 <= args.node_rank < 2:
+        raise ValueError("node rank must be 0 or 1")
+    if args.master_addr in ("127.0.0.1", "localhost"):
+        raise ValueError("two-node training requires a rendezvous address reachable from both nodes")
     options = {
         "model": args.init_checkpoint,
         "dataset": args.data,
         "output_dir": args.output,
         "model_type": "qwen3_5",
-        "loss_scale": "ignore_empty_think",
+        "loss_scale": "ignore_empty_think_and_lossscale",
         "is_binary_loss_scale": "false",
         "num_train_epochs": 2,
         "tuner_type": "full",
         "freeze_llm": "false",
         "freeze_vit": "true",
         "freeze_aligner": "true",
-        "optimizer": "adam",
         "lr": "1e-5",
         "min_lr": "1e-7",
         "lr_decay_style": "cosine",
@@ -101,17 +103,18 @@ def command(args):
         "attention_backend": "flash",
         "finetune": "true",
         "save_strategy": "steps",
-        "save_steps": 9 if args.continue_9b else 10,
+        "save_steps": 10,
         "save_safetensors": "true",
         "no_save_optim": "true",
         "no_save_rng": "true",
         "eval_steps": 1000,
-        "logging_steps": 5 if args.model_size == "27b" else 1,
-        "add_version": "false",
+        "logging_steps": 5,
         "report_to": "tensorboard",
         "tensorboard_dir": args.output / "tensorboard",
     }
     return [
-        sys.executable, "-m", "swift.cli._megatron.main", "sft",
+        sys.executable, "-m", "torch.distributed.run",
+        *(part for key, value in distributed_env(args).items() for part in (f"--{key.lower()}", value)),
+        "--module", "imedworld.swift_loss_scale",
         *(part for key, value in options.items() for part in (f"--{key}", str(value))),
     ]
